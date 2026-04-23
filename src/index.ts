@@ -14,7 +14,7 @@ export class GoogleDocsMCP extends McpAgent<Env, Record<string, never>, Props> {
   });
 
   async init() {
-    registerTools(this.server, () => this.props);
+    registerTools(this.server, () => ({ env: this.env, props: this.props }));
   }
 }
 

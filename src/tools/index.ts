@@ -1,6 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Props } from "../types.js";
 
-export function registerTools(_server: McpServer, _getProps: () => Props) {
-  // Tools registered in a later commit.
+import { registerBasicEdits, type ToolContext } from "./basic-edits.js";
+
+export type { ToolContext } from "./basic-edits.js";
+
+export function registerTools(
+  server: McpServer,
+  ctx: () => ToolContext,
+) {
+  registerBasicEdits(server, ctx);
+  // batch_edit wired up in a follow-up commit.
 }
