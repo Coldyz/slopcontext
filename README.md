@@ -93,10 +93,22 @@ on first use.
 
 ### 4. Letting a friend connect
 
-While the app is in **Testing** on the OAuth consent screen, add their
-Gmail under Test users — otherwise Google blocks them with `Error 403:
-access_denied`. Then send them the connector URL; they authorize their
-own Google account and their tokens are kept separate from yours.
+Friends do **not** need to clone this repo, set up Google Cloud, or deploy
+anything — they just connect their Claude to your deployed URL.
+
+Two things you need to do on their behalf:
+
+1. **Add their Gmail as a Test user** on your OAuth consent screen. Without
+   this they hit `Error 403: access_denied` on first sign-in.
+2. **Send them [FRIEND-SETUP.md](./FRIEND-SETUP.md)** with your connector
+   URL — that doc walks them through adding the connector in Claude.ai or
+   Claude Desktop.
+
+Each friend's Google refresh token lives in your KV under their own Google
+sub ID, fully isolated from yours.
+
+Docs aren't shared between accounts by slopcontext — use **Drive's native
+Share UI** on any doc either of you wants the other to edit.
 
 ## Development
 
