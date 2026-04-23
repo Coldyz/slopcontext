@@ -16,7 +16,7 @@
     "@modelcontextprotocol/sdk": "^1.11.0",
     "agents": "^0.9.0",
     "hono": "^4.12.9",
-    "zod": "^3.23.8"
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260401.0",

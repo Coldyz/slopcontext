@@ -1,3 +1,8 @@
+import type {
+  TokenExchangeCallbackOptions,
+  TokenExchangeCallbackResult,
+} from "@cloudflare/workers-oauth-provider";
+
 import type { Props } from "../types.js";
 
 const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -103,42 +108,39 @@ export async function getGoogleUserInfo(
   return { sub: body.sub, email: body.email };
 }
 
-// Called by workers-oauth-provider when an MCP client refreshes its access
-// token. We piggy-back and refresh the Google access token at the same time
-// so the next tool call has a valid credential without an extra roundtrip.
-export async function googleTokenExchangeCallback(options: {
-  grantType: "authorization_code" | "refresh_token";
-  props: Props;
-  env: Env;
-}): Promise<
-  | { accessTokenProps?: Props; newProps?: Props; accessTokenTTL?: number }
-  | undefined
-> {
-  if (options.grantType !== "refresh_token") return undefined;
+// Factory that returns the tokenExchangeCallback. workers-oauth-provider's
+// TokenExchangeCallbackOptions does not include env, so we capture env in a
+// closure created per request in the top-level fetch handler.
+export function makeGoogleTokenExchangeCallback(env: Env) {
+  return async function googleTokenExchangeCallback(
+    options: TokenExchangeCallbackOptions,
+  ): Promise<TokenExchangeCallbackResult | void> {
+    if (options.grantType !== "refresh_token") return;
 
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  const stillFresh =
-    options.props.googleAccessTokenExpiresAt - nowSeconds >
-    REFRESH_MARGIN_SECONDS;
-  if (stillFresh) return { accessTokenProps: options.props };
+    const props = options.props as Props;
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const stillFresh =
+      props.googleAccessTokenExpiresAt - nowSeconds > REFRESH_MARGIN_SECONDS;
+    if (stillFresh) return { accessTokenProps: props };
 
-  const refreshed = await refreshGoogleAccessToken({
-    refreshToken: options.props.googleRefreshToken,
-    clientId: options.env.GOOGLE_CLIENT_ID,
-    clientSecret: options.env.GOOGLE_CLIENT_SECRET,
-  });
+    const refreshed = await refreshGoogleAccessToken({
+      refreshToken: props.googleRefreshToken,
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
+    });
 
-  const updated: Props = {
-    ...options.props,
-    googleAccessToken: refreshed.access_token,
-    googleAccessTokenExpiresAt: nowSeconds + refreshed.expires_in,
-    googleRefreshToken:
-      refreshed.refresh_token ?? options.props.googleRefreshToken,
-  };
+    const updated: Props = {
+      ...props,
+      googleAccessToken: refreshed.access_token,
+      googleAccessTokenExpiresAt: nowSeconds + refreshed.expires_in,
+      googleRefreshToken:
+        refreshed.refresh_token ?? props.googleRefreshToken,
+    };
 
-  return {
-    accessTokenProps: updated,
-    newProps: updated,
-    accessTokenTTL: refreshed.expires_in,
+    return {
+      accessTokenProps: updated,
+      newProps: updated,
+      accessTokenTTL: refreshed.expires_in,
+    };
   };
 }
