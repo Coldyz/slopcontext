@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { batchUpdate, type BatchUpdateRequest } from "../google/docs.js";
+import { TextStyleSchema, buildTextStyle } from "../google/text-style.js";
 import type { ToolContext } from "./basic-edits.js";
 
 const InsertOp = z.object({
@@ -18,11 +19,7 @@ const FormatOp = z.object({
   type: z.literal("format"),
   startIndex: z.number().int().min(1),
   endIndex: z.number().int().min(2),
-  style: z.object({
-    bold: z.boolean().optional(),
-    italic: z.boolean().optional(),
-    underline: z.boolean().optional(),
-    strikethrough: z.boolean().optional(),
+  style: TextStyleSchema.extend({
     headingLevel: z.number().int().min(0).max(6).optional(),
   }),
 });
@@ -65,30 +62,23 @@ export function buildRequestsForOperation(op: BatchOp): BatchUpdateRequest[] {
 
     case "format": {
       const requests: BatchUpdateRequest[] = [];
-      const textStyle: Record<string, boolean> = {};
-      const textStyleFields: string[] = [];
-      for (const key of ["bold", "italic", "underline", "strikethrough"] as const) {
-        const value = op.style[key];
-        if (value !== undefined) {
-          textStyle[key] = value;
-          textStyleFields.push(key);
-        }
-      }
-      if (textStyleFields.length > 0) {
+      const { headingLevel, ...textStyleInput } = op.style;
+      const { textStyle, fields } = buildTextStyle(textStyleInput);
+      if (fields.length > 0) {
         requests.push({
           updateTextStyle: {
             range: { startIndex: op.startIndex, endIndex: op.endIndex },
             textStyle,
-            fields: textStyleFields.join(","),
+            fields: fields.join(","),
           },
         });
       }
-      if (op.style.headingLevel !== undefined) {
+      if (headingLevel !== undefined) {
         requests.push({
           updateParagraphStyle: {
             range: { startIndex: op.startIndex, endIndex: op.endIndex },
             paragraphStyle: {
-              namedStyleType: headingNamedStyle(op.style.headingLevel),
+              namedStyleType: headingNamedStyle(headingLevel),
             },
             fields: "namedStyleType",
           },

@@ -109,6 +109,53 @@ export async function batchUpdate(
   return parseOrThrow<unknown>(res, "documents.batchUpdate");
 }
 
+// Find all occurrences of `needle` within the body's text runs. Returns the
+// absolute doc indices of each match. Does NOT descend into tables — good
+// enough for prose-oriented docs, where 99% of matches are in top-level body
+// paragraphs. Matches that cross a textRun boundary are still found because
+// we concatenate runs into one string with a parallel index map.
+export function findAllOccurrences(
+  doc: GoogleDoc,
+  needle: string,
+  matchCase = true,
+): { startIndex: number; endIndex: number }[] {
+  const chunks: { content: string; startIndex: number }[] = [];
+  for (const el of doc.body.content) {
+    for (const runEl of el.paragraph?.elements ?? []) {
+      const content = runEl.textRun?.content;
+      const start = runEl.startIndex;
+      if (content && start !== undefined && content.length > 0) {
+        chunks.push({ content, startIndex: start });
+      }
+    }
+  }
+  let combined = "";
+  const positions: number[] = [];
+  for (const chunk of chunks) {
+    for (let i = 0; i < chunk.content.length; i++) {
+      positions.push(chunk.startIndex + i);
+    }
+    combined += chunk.content;
+  }
+  const haystack = matchCase ? combined : combined.toLowerCase();
+  const target = matchCase ? needle : needle.toLowerCase();
+  if (target.length === 0) return [];
+
+  const matches: { startIndex: number; endIndex: number }[] = [];
+  let cursor = 0;
+  while (cursor <= haystack.length - target.length) {
+    const hit = haystack.indexOf(target, cursor);
+    if (hit === -1) break;
+    const first = positions[hit];
+    const last = positions[hit + target.length - 1];
+    if (first !== undefined && last !== undefined) {
+      matches.push({ startIndex: first, endIndex: last + 1 });
+    }
+    cursor = hit + target.length;
+  }
+  return matches;
+}
+
 // Produce a compact outline: title + document length + heading tree.
 export function summarizeStructure(doc: GoogleDoc): {
   documentId: string;
